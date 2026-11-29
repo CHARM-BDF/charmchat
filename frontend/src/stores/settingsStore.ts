@@ -4,8 +4,8 @@ import type { ProviderName } from '../types';
 import { get, put } from '../lib/api';
 
 const DEFAULT_MODELS: Record<ProviderName, string> = {
-  anthropic: 'claude-sonnet-4-6',
-  bedrock: 'global.anthropic.claude-sonnet-4-6',
+  anthropic: 'claude-sonnet-5-5',
+  bedrock: 'global.anthropic.claude-sonnet-5-5',
   openai: 'gpt-5.4-mini',
   gemini: 'gemini-2.5-flash',
   vertex: 'gemini-3.8-flash',
@@ -55,7 +55,7 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set, getState) => ({
       provider: 'anthropic',
-      model: 'claude-sonnet-4-6',
+      model: 'claude-sonnet-5-5',
       theme: 'light',
       apiKeys: {},
       models: {
