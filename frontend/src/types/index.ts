@@ -133,7 +133,16 @@ export interface SSEEvent {
   data: Record<string, unknown>;
 }
 
-// Provenance / taint-key types
+// Provenance / epistemic taint-key types
+
+export type ClaimKind = 'observed' | 'declared' | 'derived' | 'marked';
+
+export type ClaimStatus =
+  | 'verified'
+  | 'marked'
+  | 'unverified'
+  | 'premise-failed'
+  | 'rejected';
 
 export interface EvidenceEntry {
   key: string;
@@ -146,12 +155,27 @@ export interface EvidenceEntry {
 }
 
 export interface ClaimEvidence {
+  id?: string;
+  kind?: ClaimKind;
+  claimedKind?: ClaimKind;
   claim: string;
-  evidenceKey: string;
-  excerpt: string;
+  evidenceKey?: string;
+  excerpt?: string;
   sourceIds?: string[];
+  premises?: string[];
+  reasoning?: string;
   keyValid: boolean;
   excerptVerified: boolean;
+  status?: ClaimStatus;
+  failedPremises?: string[];
+  issues?: string[];
+}
+
+export interface ProvenanceSummary {
+  byKind: Record<ClaimKind, number>;
+  byStatus: Record<ClaimStatus, number>;
+  totalClaims: number;
+  hasFailures: boolean;
 }
 
 export interface ProvenanceReport {
@@ -159,4 +183,5 @@ export interface ProvenanceReport {
   claims: ClaimEvidence[];
   uncitedKeys: string[];
   hasEvidence: boolean;
+  summary?: ProvenanceSummary;
 }
