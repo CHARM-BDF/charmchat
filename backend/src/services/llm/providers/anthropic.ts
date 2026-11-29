@@ -34,7 +34,7 @@ export async function* streamClaude(
   tools?: ToolDefinition[],
   options?: { model?: string; temperature?: number; maxTokens?: number }
 ): AsyncIterable<StreamEvent> {
-  const model = options?.model || 'claude-sonnet-4-6';
+  const model = options?.model || 'claude-sonnet-5-5';
 
   // Extract system messages and convert the rest
   let system: string | undefined;
@@ -46,7 +46,7 @@ export async function* streamClaude(
       anthropicMessages.push({ role: 'user', content: msg.content });
     } else if (msg.role === 'assistant') {
       if (msg.rawContent) {
-        // Replay the turn verbatim: thinking models (Opus 5, Fable 5.1) need
+        // Replay the turn verbatim: thinking models (Opus 5.x, Fable 5.x) need
         // their thinking blocks back unchanged in the middle of a tool loop
         anthropicMessages.push({ role: 'assistant', content: msg.rawContent as Anthropic.ContentBlockParam[] });
       } else if (msg.toolCalls && msg.toolCalls.length > 0) {
@@ -91,7 +91,7 @@ export async function* streamClaude(
 
   const streamParams: Anthropic.MessageCreateParamsStreaming = {
     model,
-    // Headroom for models that think by default (Opus 5, Fable 5.1)
+    // Headroom for models that think by default (Opus 5.x, Fable 5.x)
     max_tokens: options?.maxTokens || 32000,
     messages: anthropicMessages,
     stream: true,

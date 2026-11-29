@@ -143,11 +143,11 @@ charmchat/
 
 | Provider | API Key Required | Default Model |
 |----------|-----------------|---------------|
-| Anthropic | Yes | claude-sonnet-4-6 |
-| Bedrock | No (uses AWS credentials) | global.anthropic.claude-sonnet-4-6 |
+| Anthropic | Yes | claude-sonnet-5-5 |
+| Bedrock | No (uses AWS credentials) | global.anthropic.claude-sonnet-5-5 |
 | OpenAI | Yes | gpt-5.4-mini |
 | Gemini | Yes | gemini-2.5-flash |
-| Vertex AI | No (uses Google Cloud ADC) | gemini-2.5-flash |
+| Vertex AI | No (uses Google Cloud ADC) | gemini-3.8-flash |
 | Ollama | No (local) | llama3.2 |
 
 Vertex AI supports both Gemini and Claude models through a single provider. Set `GOOGLE_CLOUD_PROJECT` and run `gcloud auth application-default login` for authentication.
@@ -171,11 +171,11 @@ Set `BYOK=true` in `backend/.env` to switch into BYOK mode. In this mode:
 - `GET /api/settings` will not return any stored `apiKeys`, and `PUT /api/settings` strips them at the boundary.
 - Applies to Anthropic, OpenAI, and Gemini. Bedrock / Vertex / Ollama still use server-side credentials.
 
-Pair it with `FIXED_MODEL=anthropic:claude-sonnet-4-6` to lock the deployment to a single provider/model:
+Pair it with `FIXED_MODEL=anthropic:claude-sonnet-5-5` to lock the deployment to a single provider/model:
 
 ```
 BYOK=true
-FIXED_MODEL=anthropic:claude-sonnet-4-6
+FIXED_MODEL=anthropic:claude-sonnet-5-5
 ```
 
 When BYOK is on and no key is set for the active provider, the chat composer is disabled and a "Open Settings" prompt is shown.
