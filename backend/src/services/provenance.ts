@@ -175,8 +175,8 @@ function computeSummary(claims: ClaimEvidence[]): ProvenanceSummary {
     marked: 0,
   };
   const byStatus: Record<ClaimStatus, number> = {
-    verified: 0,
-    marked: 0,
+    certified: 0,
+    inferred: 0,
     unverified: 0,
     'premise-failed': 0,
     rejected: 0,
@@ -336,7 +336,7 @@ export class TaintKeyProvenanceTracker {
           status = 'unverified';
           issues.push('Excerpt not found in tool output');
         } else {
-          status = 'verified';
+          status = 'certified';
         }
       } else if (kind === 'declared') {
         if (!keyValid) {
@@ -350,7 +350,7 @@ export class TaintKeyProvenanceTracker {
           status = 'unverified';
           issues.push('Excerpt not found in tool output');
         } else {
-          status = 'verified';
+          status = 'certified';
           if (!hasSourceLocator(sourceIds, excerpt, raw.claim)) {
             issues.push('Declared claim has no source locator (PMID, DOI, NCT, etc.)');
           }
@@ -368,12 +368,12 @@ export class TaintKeyProvenanceTracker {
             status = 'unverified';
             issues.push('Excerpt not found in computation output');
           } else {
-            status = 'verified';
+            status = 'certified';
           }
         } else {
-          // Premise-only derivation without a computation tool run cannot self-verify
-          status = 'marked';
-          issues.push('No computation tool output; capped at marked until computed');
+          // Premise-only derivation without a computation tool run cannot self-certify
+          status = 'inferred';
+          issues.push('No computation tool output; capped at inferred until computed');
         }
       } else {
         // kind === 'marked'
@@ -385,7 +385,7 @@ export class TaintKeyProvenanceTracker {
           status = 'rejected';
           issues.push(`Invalid or empty evidence key "${evidenceKey}"`);
         } else {
-          status = 'marked';
+          status = 'inferred';
         }
       }
 
@@ -432,7 +432,7 @@ export class TaintKeyProvenanceTracker {
     }
 
     // Pass 3: fixpoint propagation — Rule 5 (failures propagate transitively)
-    // and epistemic ceiling (derived claim resting on a marked premise caps at marked)
+    // and epistemic ceiling (derived claim resting on an inferred premise caps at inferred)
     let changed = true;
     let guard = 0;
     const maxRounds = claims.length + 2;
@@ -445,7 +445,7 @@ export class TaintKeyProvenanceTracker {
         if (c.status === 'rejected' || c.status === 'unverified') continue;
 
         const failedSet = new Set<string>(c.failedPremises || []);
-        const markedPremises: string[] = [];
+        const inferredPremises: string[] = [];
 
         for (const pId of c.premises) {
           const premise = claimById.get(pId);
@@ -457,8 +457,8 @@ export class TaintKeyProvenanceTracker {
                 failedSet.add(upstream);
               }
             }
-          } else if (premise.status === 'marked') {
-            markedPremises.push(pId);
+          } else if (premise.status === 'inferred') {
+            inferredPremises.push(pId);
           }
         }
 
@@ -470,11 +470,11 @@ export class TaintKeyProvenanceTracker {
             c.failedPremises = nextFailed;
             changed = true;
           }
-        } else if (c.status === 'verified' && markedPremises.length > 0) {
-          // Anti-laundering epistemic ceiling: a derived claim resting on a
-          // marked inference cannot be promoted to verified
-          c.status = 'marked';
-          const note = `Depends on marked inference (${markedPremises.join(', ')}); epistemic status capped at marked`;
+        } else if (c.status === 'certified' && inferredPremises.length > 0) {
+          // Anti-laundering epistemic ceiling: a derived claim resting on an
+          // inferred premise cannot be promoted to certified
+          c.status = 'inferred';
+          const note = `Depends on inferred premise (${inferredPremises.join(', ')}); status capped at inferred`;
           if (!c.issues?.includes(note)) {
             c.issues = [...(c.issues || []), note];
           }
@@ -559,7 +559,7 @@ PROVENANCE & EPISTEMIC RULES (MANDATORY):
   - "derived": computed by a Python/workflow tool from earlier data (requires evidenceKey + exact excerpt, plus premises of input claim IDs when applicable).
   - "marked": your own inference, synthesis, estimate, hypothesis, or recommendation (requires premises listing the claim IDs it rests on + reasoning; never label an inference as observed/declared/derived).
 - Assign each claim a sequential ID ("C1", "C2", ...).
-- In your response text (and inside <artifact> blocks), place [C1] (or [ev-XXXXXX]) inline after each factual claim or inference. These render as color-coded citation badges distinguishing verified facts from marked inferences.
+- In your response text (and inside <artifact> blocks), place [C1] (or [ev-XXXXXX]) inline after each factual claim or inference. These render as color-coded citation badges distinguishing certified tool evidence from marked inferences.
 - After your response, you MUST append a <provenance> block containing a JSON array of claims:
 <provenance>
 [

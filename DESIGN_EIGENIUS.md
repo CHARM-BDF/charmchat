@@ -6,23 +6,25 @@
 
 It does **not** separate *what a tool observed* from *what the LLM inferred*, nor does it track what happens when an inference rests on a broken premise:
 
-1. **Conflated authority** — A database lookup, a paper abstract, a Python calculation, and an LLM clinical extrapolation all look identical if they share a citation badge.
+1. **Conflated authority** — A database lookup, a paper abstract, a Python calculation, and an LLM clinical extrapolation all look identical if they share a single citation badge.
 2. **Grade laundering** — Running a Python script over an unverified assumption, or claiming a script's output as a raw observation, makes an inference look like ground truth.
-3. **Silent cascade failure** — If claim `C1` fails excerpt verification, downstream claims `C2` and `C3` that depend on `C1` still appear valid unless dependency propagation is mechanical.
+3. **Silent cascade failure** — If claim `C1` fails excerpt matching, downstream claims `C2` and `C3` that depend on `C1` still appear valid unless dependency propagation is mechanical.
 
-## Approach: Eigenius-Lite Epistemic Stratification
+## Approach & Terminology
 
-This branch brings two core ideas from Eigenius's justification logic and append-only claim certification into CharmChat's lightweight, zero-DB architecture:
+CharmChat adopts a **Matt-aligned** epistemic vocabulary (from the claim-certification workflow) paired with mechanical server-side enforcement:
 
-1. **Epistemic kinds** — Every claim declares *what kind of warrant* it has (`observed`, `declared`, `derived`, `marked`).
-2. **Mechanically computed status** — The backend computes each claim's `status` from tool evidence and the premise DAG. A claim cannot nominate its own verification grade.
+- **Kinds** (*what kind of warrant backs the claim*): `observed`, `declared`, `derived`, `marked`
+- **Statuses** (*outcome of the mechanical check*, strictly disjoint from kinds): `certified`, `inferred`, `unverified`, `premise-failed`, `rejected`
+
+We intentionally avoid using `verified` as a status here so it never collides with formal proof checking (e.g. Lean 4 `Verified` in Eigenius), and we keep `marked` strictly as a **kind** while using `inferred` as the **status** for a `marked` claim whose premises hold.
 
 ```
 Tool results tagged with [ev-XXXXXX]
   → LLM emits inline [C1], [C2], [C3] citations + <provenance> JSON with kind & premises
-  → Backend Pass 1: verify taint keys, excerpts, tool-class anti-laundering
+  → Backend Pass 1: check taint keys, excerpts, tool-class anti-laundering
   → Backend Pass 2: validate premise IDs, reject self-loops and cycles
-  → Backend Pass 3: fixpoint propagation (failures cascade; marked premises cap derived claims)
+  → Backend Pass 3: fixpoint propagation (failures cascade; inferred premises cap derived claims)
   → SSE: provenance + done (stripped)
   → Frontend: status-colored superscripts + ProvenancePanel (warrant ratio + Dependency chain view)
 ```
@@ -33,17 +35,17 @@ Tool results tagged with [ev-XXXXXX]
 
 | Kind | Meaning | Grounding requirement | Max mechanical status |
 |---|---|---|---|
-| `observed` | Read directly from a database/API tool (MediKanren, ClinVar, ChEMBL, HPA, ClinicalTrials, etc.) | Valid non-empty `evidenceKey` + verified `excerpt` from a non-compute tool | `verified` |
-| `declared` | Reported by a named external source (PubMed paper, abstract, guideline) | Valid non-empty `evidenceKey` + verified `excerpt` + source locator (`sourceIds` / PMID / DOI / NCT) | `verified` (warns if locator missing) |
-| `derived` | Computed from inputs via Python or a workflow tool, or arithmetic over premise claims | Compute `evidenceKey` + verified `excerpt` (and optional `premises`), or `premises` alone | `verified` only if tool-computed over non-`marked` premises; capped at `marked` otherwise |
-| `marked` | Explicit LLM inference, synthesis, estimate, hypothesis, or recommendation | Non-empty `premises` referencing earlier claim IDs + `reasoning` | `marked` (never promoted to `verified`) |
+| `observed` | Read directly from a database/API tool (MediKanren, ClinVar, ChEMBL, HPA, ClinicalTrials, etc.) | Valid non-empty `evidenceKey` + matched `excerpt` from a non-compute tool | `certified` |
+| `declared` | Reported by a named external source (PubMed paper, abstract, guideline) | Valid non-empty `evidenceKey` + matched `excerpt` + source locator (`sourceIds` / PMID / DOI / NCT) | `certified` (warns if locator missing) |
+| `derived` | Computed from inputs via Python or a workflow tool, or arithmetic over premise claims | Compute `evidenceKey` + matched `excerpt` (and optional `premises`), or `premises` alone | `certified` only if tool-computed over non-`inferred` premises; capped at `inferred` otherwise |
+| `marked` | Explicit LLM inference, synthesis, estimate, hypothesis, or recommendation | Non-empty `premises` referencing earlier claim IDs + `reasoning` | `inferred` (never promoted to `certified`) |
 
 ### Five Computed Statuses
 
 | Status | Meaning | Badge color |
 |---|---|---|
-| `verified` | Tool-backed (`observed`, `declared`, or compute-backed `derived`) with valid key, matched excerpt, and all premises verified | Emerald |
-| `marked` | Explicit inference (`marked`) or `derived` claim capped by a `marked` premise / missing compute tool, with all premises grounded | Sky |
+| `certified` | Tool-backed (`observed`, `declared`, or compute-backed `derived`) with valid key, matched excerpt, and all premises certified | Emerald |
+| `inferred` | Explicit `marked` inference (or `derived` claim capped by an `inferred` premise / missing compute tool) whose premises are all grounded (`certified` or `inferred`) | Sky |
 | `unverified` | Valid taint key, but the quoted excerpt could not be matched in the tool output | Amber |
 | `premise-failed` | Claim's own evidence may be fine, but at least one direct or transitive premise failed (`rejected`, `unverified`, or `premise-failed`) | Red |
 | `rejected` | Missing/fabricated required taint key, missing premises on `marked`/`derived`, unknown premise ID, self-reference, or cyclic premises | Red |
@@ -56,10 +58,10 @@ Tool results tagged with [ev-XXXXXX]
 
 - Assigns/normalizes sequential claim IDs (`C1`, `C2`, …). Duplicate IDs are reassigned with an explicit issue recorded.
 - Infers `kind` when omitted so legacy `<provenance>` payloads and saved conversations continue to work (`python__`/`workflow__` → `derived`, `pubmed__` → `declared`, other tool key → `observed`, premise-only → `marked`).
-- **Excerpt verification** checks token overlap (≥80% match) across biomedical and clinical identifiers — CURIEs (`CHEBI`, `UMLS`, `NCBIGene`, `MONDO`, `HP`, `DOID`, `DrugBank`, `UniProt`, `HGNC`, `ENSEMBL`, `OMIM`, `ClinVar`), `PMID`, `DOI`, `NCT`, `rsID`, RefSeq (`NM_`/`NP_`/`NC_`), HGVS (`c.…`, `p.…`), and quoted/arrow relationship labels — with a direct substring fallback (≥6 chars).
+- **Excerpt matching** checks token overlap (≥80% match) across biomedical and clinical identifiers — CURIEs (`CHEBI`, `UMLS`, `NCBIGene`, `MONDO`, `HP`, `DOID`, `DrugBank`, `UniProt`, `HGNC`, `ENSEMBL`, `OMIM`, `ClinVar`), `PMID`, `DOI`, `NCT`, `rsID`, RefSeq (`NM_`/`NP_`/`NC_`), HGVS (`c.…`, `p.…`), and quoted/arrow relationship labels — with a direct substring fallback (≥6 chars).
 - **Compute anti-laundering**: If a claim cites a compute tool (`python__*`, `workflow__*`, `execute_python`, `run_workflow`) and claims `kind: "observed"`, the server reclassifies it to `kind: "derived"`, preserves `claimedKind: "observed"`, and records the downgrade in `issues`.
-- **No self-verified mental math**: A `derived` claim with `premises` but no computation `evidenceKey` is capped at `marked` until executed in a compute tool.
-- **Locator check**: A `declared` claim with verified tool output but no `sourceIds` (and no PMID/DOI/NCT/URL/`et al.` in text) records a warning issue.
+- **No self-certified mental math**: A `derived` claim with `premises` but no computation `evidenceKey` is capped at `inferred` until executed in a compute tool.
+- **Locator check**: A `declared` claim with matched tool output but no `sourceIds` (and no PMID/DOI/NCT/URL/`et al.` in text) records a warning issue.
 
 ### Pass 2 — Structural DAG Integrity
 
@@ -70,8 +72,8 @@ Tool results tagged with [ev-XXXXXX]
 
 Iterates to a fixpoint over the claim graph:
 
-1. **Failure propagation (asymmetric)**: If any premise has status `rejected`, `unverified`, or `premise-failed`, the dependent flips to `premise-failed` and collects all failing direct and transitive ancestor IDs in `failedPremises`. Verified claims never auto-verify dependents; only failures cascade.
-2. **Epistemic ceiling**: If a `derived` claim reached `verified` locally (valid Python output) but any premise is `marked`, its status is downgraded to `marked` with an explicit issue. An inference cannot be laundered into a verified fact by feeding it through a script.
+1. **Failure propagation (Rule 5 — asymmetric)**: If any premise has status `rejected`, `unverified`, or `premise-failed`, the dependent flips to `premise-failed` and collects all failing direct and transitive ancestor IDs in `failedPremises`. Certifications do not propagate automatically; rejections and failures do.
+2. **Epistemic ceiling**: If a `derived` claim reached `certified` locally (valid Python output) but any premise has status `inferred`, its status is downgraded to `inferred` with an explicit issue. An inference cannot be laundered into a `certified` fact by feeding it through a script.
 
 Finally, `computeSummary()` tallies `byKind`, `byStatus`, `totalClaims`, and `hasFailures` directly from the computed claims array.
 
@@ -106,8 +108,8 @@ Consider a precision-medicine case where a tool reports a patient carries `NM_00
 ]
 ```
 
-- **Healthy case**: `C1` (`observed · verified`), `C2` (`declared · verified`), `C3` (`marked · marked`). The UI keeps the clinical conclusion visually distinct (`sky`) from the verified facts (`emerald`).
-- **Negative control (fabricated/swapped variant)**: If `C1` mistakenly quotes `c.130C>T (p.Leu44Phe)` against tool output containing `c.131T>C (p.Leu44Pro)`, `C1` fails excerpt verification (`unverified`), and `C3` (plus any intermediate `derived` calculation `C2'`) automatically flips to `premise-failed` citing `C1`.
+- **Healthy case**: `C1` (`observed · certified`), `C2` (`declared · certified`), `C3` (`marked · inferred`). The UI keeps the clinical conclusion visually distinct (`sky`) from certified tool evidence (`emerald`).
+- **Negative control (fabricated/swapped variant)**: If `C1` mistakenly quotes `c.130C>T (p.Leu44Phe)` against tool output containing `c.131T>C (p.Leu44Pro)`, `C1` fails excerpt matching (`unverified`), and `C3` (plus any intermediate `derived` calculation `C2'`) automatically flips to `premise-failed` citing `C1`.
 
 ## Data Structures
 
@@ -115,8 +117,8 @@ Consider a precision-medicine case where a tool reports a patient carries `NM_00
 export type ClaimKind = 'observed' | 'declared' | 'derived' | 'marked';
 
 export type ClaimStatus =
-  | 'verified'
-  | 'marked'
+  | 'certified'
+  | 'inferred'
   | 'unverified'
   | 'premise-failed'
   | 'rejected';
@@ -148,14 +150,14 @@ export interface ProvenanceSummary {
 
 ### Backwards Compatibility
 
-- Legacy saved conversations lacking `id`, `kind`, `status`, or `summary` are handled by `resolveClaimStatus()` and `resolveClaimId()` in `frontend/src/lib/citations.ts`.
+- Legacy saved conversations lacking `id`, `kind`, `status`, or `summary` (as well as any older `verified`/`marked` status strings) are normalized cleanly by `resolveClaimStatus()` and `resolveClaimId()` in `frontend/src/lib/citations.ts`.
 - Both `keyValid` and `excerptVerified` remain populated on every claim so existing scripts (e.g. `scripts/run-curebench.ts`) continue to work unchanged.
 
 ## Frontend Presentation
 
-- **Inline citations (`frontend/src/lib/citations.ts`)**: Rewrites `[C1]`, `[C1, C2]`, and legacy `[ev-XXXXXX]` in both assistant messages and text artifacts (`markdown`, `html`) into status-colored superscripts with `[KIND · STATUS]` hover tooltips (while leaving markdown links `[C1](...)` and unrelated tokens untouched).
+- **Inline citations (`frontend/src/lib/citations.ts`)**: Rewrites `[C1]`, `[C1, C2]`, and legacy `[ev-XXXXXX]` in both assistant messages and text artifacts (`markdown`, `html`) into status-colored superscripts with `[KIND · STATUS]` hover tooltips (e.g. `[OBSERVED · CERTIFIED]`, `[MARKED · INFERRED]`), while leaving markdown links `[C1](...)` and unrelated tokens untouched.
 - **Provenance panel (`frontend/src/components/chat/ProvenancePanel.tsx`)**:
-  - Summary header displays live status counts (`verified · marked · unverified · premise-failed · rejected · unused sources`).
+  - Summary header displays live status counts (`certified · inferred · unverified · premise-failed · rejected · unused sources`).
   - Warrant-ratio bar displays claim counts by kind (`observed`, `declared`, `derived`, `marked`).
   - Each claim row displays its ID, kind pill, source tool, premise chips colored by each premise's status, excerpt quote, reasoning note, `sourceIds`, upstream `failedPremises`, and server-detected `issues`.
   - When premise edges exist, a **Dependency chain** toggle renders claims in topological layers (`Grounds (Leaves)` → `Layer 1` → …).
@@ -164,15 +166,15 @@ export interface ProvenanceSummary {
 
 **Mechanically guaranteed:**
 - Tool evidence keys remain unforgeable (24-bit random server-side keys; empty results mint no key).
-- Verification status is computed server-side from evidence + premise DAG; LLMs cannot self-nominate `verified`.
+- Claim status is computed server-side from evidence + premise DAG; LLMs cannot self-nominate `certified`.
 - Compute tool results cannot masquerade as raw `observed` facts.
-- `marked` inferences and tool-less derivations cannot be promoted to `verified`, directly or through downstream `derived` claims.
+- `marked` inferences and tool-less derivations cannot be promoted to `certified`, directly or through downstream `derived` claims.
 - Cyclic, unknown, or failing premises are caught and propagated transitively to every dependent claim.
 
 **Not prevented (deliberate scope boundary):**
-- **Semantic faithfulness of readings or inferences** — A `marked` claim can rest on verified premises while still making a flawed domain leap; keeping it visibly `marked` leaves that judgment explicit for the human analyst.
+- **Semantic faithfulness of readings or inferences** — A `marked` claim can rest on `certified` premises while still making a flawed domain leap; keeping it visibly `inferred` leaves that judgment explicit for the human analyst.
 - **Unclaimed prose** — Sentences without inline `[C…]` or `[ev-…]` tags remain visually uncited rather than hard-blocked.
-- **Formal type/proof checking** — Checking dependent-type well-formedness (e.g. protein vs. nucleotide allele sorts) or Lean 4 proof terms requires an external kernel.
+- **Formal type/proof checking** — Checking dependent-type well-formedness (e.g. protein vs. nucleotide allele sorts) or Lean 4 proof terms (`verified`) requires an external kernel.
 
 ## Testing
 
@@ -193,5 +195,5 @@ If CharmChat later connects to a live Eigenius stack (Option 1), this representa
 - `observed` + `EvidenceEntry` → `prov:ObservationTrace`
 - `declared` + `sourceIds` → `reference:Citation` + `prov:DeclarationTrace`
 - `derived` + `premises` → `RunRuntimeScript` / `App(Declared(plan), Observed(input))`
-- `marked` + `premises` → `justification:Conclusion` candidate checked fail-closed by the kernel
+- `marked` + `premises` → `justification:Conclusion` candidate checked fail-closed by the kernel (where Lean-backed proofs earn a distinct formal `verified` grade)
 - Cross-turn persistence → promote per-message claim arrays into a conversation-level append-only claim register with supersession links.

@@ -206,27 +206,27 @@ Below each response, a collapsible panel shows full details:
 - LLM cherry-picking evidence (mitigated: uncited sources shown in panel)
 - LLM not producing the `<provenance>` block at all (mitigated: "no claims despite tool use" warning)
 
-## Epistemic Stratification & Premise DAG (Eigenius-lite)
+## Epistemic Stratification & Premise DAG (Matt-aligned)
 
 Taint keys alone prove *which tool returned a blob*, not whether a claim is a raw observation, a literature report, a computation, or an LLM inference — nor whether an inference still stands when one of its premises fails.
 
-Every claim in `<provenance>` now carries a sequential `id` (`C1`, `C2`, …), an epistemic `kind`, and optional `premises` (`["C1", "C2"]`) and `reasoning`:
+Every claim in `<provenance>` now carries a sequential `id` (`C1`, `C2`, …), an epistemic `kind`, and optional `premises` (`["C1", "C2"]`) and `reasoning` (see [DESIGN_EIGENIUS.md](DESIGN_EIGENIUS.md) for the full design):
 
 | Kind | Grounding requirement | Max mechanical status |
 |---|---|---|
-| `observed` | Valid non-empty `evidenceKey` + verified `excerpt` from a non-compute tool | `verified` |
-| `declared` | Valid non-empty `evidenceKey` + verified `excerpt` + source locator (`sourceIds` / PMID / DOI / NCT) | `verified` (warns if locator missing) |
-| `derived` | Compute tool `evidenceKey` + verified `excerpt` (plus optional `premises`), or premise-only | `verified` when tool-computed over non-`marked` premises; capped at `marked` if tool-less or resting on a `marked` premise |
-| `marked` | Non-empty `premises` + `reasoning` (explicit inference/hypothesis) | `marked` (never promoted to `verified`) |
+| `observed` | Valid non-empty `evidenceKey` + verified `excerpt` from a non-compute tool | `certified` |
+| `declared` | Valid non-empty `evidenceKey` + verified `excerpt` + source locator (`sourceIds` / PMID / DOI / NCT) | `certified` (warns if locator missing) |
+| `derived` | Compute tool `evidenceKey` + verified `excerpt` (plus optional `premises`), or premise-only | `certified` when tool-computed over non-`inferred` premises; capped at `inferred` if tool-less or resting on an `inferred` premise |
+| `marked` | Non-empty `premises` + `reasoning` (explicit inference/hypothesis) | `inferred` (never promoted to `certified`) |
 
 ### Mechanical Server-Side Guarantees
 
-1. **No self-nominated grades**: Status (`verified`, `marked`, `unverified`, `premise-failed`, `rejected`) is computed strictly by `TaintKeyProvenanceTracker.verifyStructuredClaims()`, never trusted from the LLM.
+1. **Disjoint kind vs. status (no self-nominated grades)**: Status (`certified`, `inferred`, `unverified`, `premise-failed`, `rejected`) is computed strictly by `TaintKeyProvenanceTracker.verifyStructuredClaims()`, never trusted from the LLM. (`verified` is deliberately avoided so it does not collide with formal Lean 4 proof verification in Eigenius.)
 2. **Compute anti-laundering**: Outputs from `python__*` or `workflow__*` tools claimed as `observed` are automatically reclassified to `derived` (with `claimedKind: "observed"` recorded).
-3. **Epistemic ceiling**: A `derived` claim resting on a `marked` premise cannot be promoted to `verified` — it caps at `marked`.
+3. **Epistemic ceiling**: A `derived` claim resting on an `inferred` premise cannot be promoted to `certified` — it caps at `inferred`.
 4. **Transitive failure propagation (fixpoint)**: If any premise is `rejected`, `unverified`, or `premise-failed`, every transitive dependent flips to `premise-failed` with `failedPremises` tracing upstream.
 5. **DAG integrity**: Unknown premise IDs, self-references, and premise cycles are `rejected`.
-6. **Inline citations**: Both `[C1]` / `[C1, C2]` and legacy `[ev-XXXXXX]` render as status-colored superscripts (`emerald` verified, `sky` marked, `amber` unverified, `red` rejected/premise-failed). The collapsible `ProvenancePanel` displays warrant-ratio pills and a toggleable **Dependency chain** view.
+6. **Inline citations**: Both `[C1]` / `[C1, C2]` and legacy `[ev-XXXXXX]` render as status-colored superscripts (`emerald` certified, `sky` inferred, `amber` unverified, `red` rejected/premise-failed). The collapsible `ProvenancePanel` displays warrant-ratio pills and a toggleable **Dependency chain** view.
 
 ## Files Changed
 

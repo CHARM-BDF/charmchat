@@ -138,8 +138,8 @@ export interface SSEEvent {
 export type ClaimKind = 'observed' | 'declared' | 'derived' | 'marked';
 
 export type ClaimStatus =
-  | 'verified'
-  | 'marked'
+  | 'certified'
+  | 'inferred'
   | 'unverified'
   | 'premise-failed'
   | 'rejected';

@@ -35,16 +35,16 @@ const KIND_STYLES: Record<ClaimKind, string> = {
 };
 
 const STATUS_BORDER: Record<ClaimStatus, string> = {
-  verified: 'border-emerald-300 dark:border-emerald-800',
-  marked: 'border-sky-300 dark:border-sky-800',
+  certified: 'border-emerald-300 dark:border-emerald-800',
+  inferred: 'border-sky-300 dark:border-sky-800',
   unverified: 'border-amber-300 dark:border-amber-700',
   'premise-failed': 'border-red-400 dark:border-red-700',
   rejected: 'border-red-400 dark:border-red-700',
 };
 
 const STATUS_ID_COLOR: Record<ClaimStatus, string> = {
-  verified: 'text-emerald-600 dark:text-emerald-400',
-  marked: 'text-sky-600 dark:text-sky-400',
+  certified: 'text-emerald-600 dark:text-emerald-400',
+  inferred: 'text-sky-600 dark:text-sky-400',
   unverified: 'text-amber-600 dark:text-amber-400',
   'premise-failed': 'text-red-600 dark:text-red-400',
   rejected: 'text-red-600 dark:text-red-400',
@@ -52,9 +52,9 @@ const STATUS_ID_COLOR: Record<ClaimStatus, string> = {
 
 function StatusIcon({ status }: { status: ClaimStatus }) {
   switch (status) {
-    case 'verified':
+    case 'certified':
       return <Check size={11} className="mt-0.5 flex-shrink-0 text-emerald-500" />;
-    case 'marked':
+    case 'inferred':
       return <Sparkles size={11} className="mt-0.5 flex-shrink-0 text-sky-500" />;
     case 'unverified':
       return <AlertTriangle size={11} className="mt-0.5 flex-shrink-0 text-amber-500" />;
@@ -136,7 +136,7 @@ function ClaimRow({
                   className={`font-mono px-1 rounded text-[9px] ${
                     isFailed
                       ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
-                      : pStatus === 'marked'
+                      : pStatus === 'inferred'
                       ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
                       : 'bg-zinc-200/70 text-zinc-600 dark:bg-zinc-700/70 dark:text-zinc-300'
                   }`}
@@ -196,8 +196,8 @@ function ClaimRow({
             ))}
           </div>
         ) : (
-          status !== 'verified' &&
-          status !== 'marked' && (
+          status !== 'certified' &&
+          status !== 'inferred' && (
             <div className="text-[10px]">
               {!claim.keyValid ? (
                 <span className="text-red-500">invalid evidence key</span>
@@ -311,8 +311,8 @@ export default function ProvenancePanel({ report }: { report: ProvenanceReport }
 
   // Compute counts mechanically (handles both new and legacy reports)
   const counts: Record<ClaimStatus, number> = {
-    verified: 0,
-    marked: 0,
+    certified: 0,
+    inferred: 0,
     unverified: 0,
     'premise-failed': 0,
     rejected: 0,
@@ -362,10 +362,10 @@ export default function ProvenancePanel({ report }: { report: ProvenanceReport }
             )}
             <span className="flex items-center gap-1 flex-wrap">
               <span>
-                {counts.verified} verified
-                {counts.marked > 0 && (
+                {counts.certified} certified
+                {counts.inferred > 0 && (
                   <span className="text-sky-600 dark:text-sky-400">
-                    {' '}· {counts.marked} marked
+                    {' '}· {counts.inferred} inferred
                   </span>
                 )}
                 {unverifiedCount > 0 && (

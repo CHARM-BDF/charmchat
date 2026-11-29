@@ -25,7 +25,7 @@ function makeReport(): ProvenanceReport {
         excerpt: 'UMLS:C0002844 stimulates TMPRSS2',
         keyValid: true,
         excerptVerified: true,
-        status: 'verified',
+        status: 'certified',
       },
       {
         id: 'C2',
@@ -34,7 +34,7 @@ function makeReport(): ProvenanceReport {
         premises: ['C1'],
         keyValid: false,
         excerptVerified: false,
-        status: 'marked',
+        status: 'inferred',
       },
       {
         id: 'C3',
@@ -60,8 +60,8 @@ describe('renderCitationLinks', () => {
       report
     );
 
-    assert.match(out, /text-emerald-600[^>]*title="\[OBSERVED · VERIFIED\] Androgens stimulate TMPRSS2">\[C1\]<\/sup>/);
-    assert.match(out, /text-sky-600[^>]*title="\[MARKED · MARKED\] AR blockade may lower TMPRSS2">\[C2\]<\/sup>/);
+    assert.match(out, /text-emerald-600[^>]*title="\[OBSERVED · CERTIFIED\] Androgens stimulate TMPRSS2">\[C1\]<\/sup>/);
+    assert.match(out, /text-sky-600[^>]*title="\[MARKED · INFERRED\] AR blockade may lower TMPRSS2">\[C2\]<\/sup>/);
     assert.match(out, /text-red-600[^>]*title="\[MARKED · PREMISE-FAILED\] Unfounded extrapolation — failed premises: C4">\[C3\]<\/sup>/);
   });
 
@@ -80,13 +80,13 @@ describe('renderCitationLinks', () => {
   it('falls back cleanly for legacy claims without status field', () => {
     assert.equal(
       resolveClaimStatus({
-        claim: 'Legacy verified',
+        claim: 'Legacy certified',
         evidenceKey: 'ev-111111',
         excerpt: 'x',
         keyValid: true,
         excerptVerified: true,
       }),
-      'verified'
+      'certified'
     );
     assert.equal(
       resolveClaimStatus({

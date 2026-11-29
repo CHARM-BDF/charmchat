@@ -13,8 +13,8 @@ function wrapProvenance(claims: unknown[], body = 'Response text'): string {
   return `${body}\n<provenance>${JSON.stringify(claims)}</provenance>`;
 }
 
-describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verification', () => {
-  it('verifies a valid observed claim with matching excerpt and taint key', () => {
+describe('TaintKeyProvenanceTracker — epistemic stratification & DAG certification', () => {
+  it('certifies a valid observed claim with matching excerpt and taint key', () => {
     const tracker = new TaintKeyProvenanceTracker();
     const { key } = tracker.addEvidence(
       makeToolCall('tc1', 'medik__get-everything', { entity: 'TMPRSS2' }),
@@ -37,12 +37,12 @@ describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verificat
     assert.equal(report.claims.length, 1);
     assert.equal(report.claims[0].id, 'C1');
     assert.equal(report.claims[0].kind, 'observed');
-    assert.equal(report.claims[0].status, 'verified');
+    assert.equal(report.claims[0].status, 'certified');
     assert.equal(report.claims[0].keyValid, true);
     assert.equal(report.claims[0].excerptVerified, true);
     assert.equal(report.uncitedKeys.length, 0);
     assert.equal(report.summary?.byKind.observed, 1);
-    assert.equal(report.summary?.byStatus.verified, 1);
+    assert.equal(report.summary?.byStatus.certified, 1);
     assert.equal(report.summary?.hasFailures, false);
   });
 
@@ -116,14 +116,14 @@ describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verificat
     const report = tracker.verifyStructuredClaims(text);
     assert.equal(report.claims[0].kind, 'derived');
     assert.equal(report.claims[0].claimedKind, 'observed');
-    assert.equal(report.claims[0].status, 'verified');
+    assert.equal(report.claims[0].status, 'certified');
     assert.ok(
       report.claims[0].issues?.some(i => i.includes('reclassified as derived')),
       'expected downgrade issue note'
     );
   });
 
-  it('flags declared claim missing sourceIds locator while verifying excerpt', () => {
+  it('flags declared claim missing sourceIds locator while certifying excerpt', () => {
     const tracker = new TaintKeyProvenanceTracker();
     const { key } = tracker.addEvidence(
       makeToolCall('tc-pub', 'pubmed__search_articles'),
@@ -142,7 +142,7 @@ describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verificat
         },
       ])
     );
-    assert.equal(withLocator.claims[0].status, 'verified');
+    assert.equal(withLocator.claims[0].status, 'certified');
     assert.equal(withLocator.claims[0].issues, undefined);
 
     const withoutLocator = tracker.verifyStructuredClaims(
@@ -156,7 +156,7 @@ describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verificat
         },
       ])
     );
-    assert.equal(withoutLocator.claims[0].status, 'verified');
+    assert.equal(withoutLocator.claims[0].status, 'certified');
     assert.ok(
       withoutLocator.claims[0].issues?.some(i => i.includes('no source locator')),
       'expected missing source locator warning'
@@ -213,7 +213,7 @@ describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verificat
     assert.equal(report.summary?.hasFailures, true);
   });
 
-  it('enforces epistemic ceiling: derived claim resting on a marked premise cannot reach verified', () => {
+  it('enforces epistemic ceiling: derived claim resting on an inferred premise cannot reach certified', () => {
     const tracker = new TaintKeyProvenanceTracker();
     const { key: dbKey } = tracker.addEvidence(
       makeToolCall('tc1', 'variant-domain__lookup'),
@@ -250,16 +250,16 @@ describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verificat
     ]);
 
     const report = tracker.verifyStructuredClaims(text);
-    assert.equal(report.claims[0].status, 'verified');
-    assert.equal(report.claims[1].status, 'marked');
-    assert.equal(report.claims[2].status, 'marked');
+    assert.equal(report.claims[0].status, 'certified');
+    assert.equal(report.claims[1].status, 'inferred');
+    assert.equal(report.claims[2].status, 'inferred');
     assert.ok(
-      report.claims[2].issues?.some(i => i.includes('capped at marked')),
-      'expected epistemic ceiling issue on derived claim resting on marked premise'
+      report.claims[2].issues?.some(i => i.includes('capped at inferred')),
+      'expected epistemic ceiling issue on derived claim resting on inferred premise'
     );
   });
 
-  it('caps premise-only derived claims (without compute tool output) at marked', () => {
+  it('caps premise-only derived claims (without compute tool output) at inferred', () => {
     const tracker = new TaintKeyProvenanceTracker();
     const { key } = tracker.addEvidence(
       makeToolCall('tc1', 'clinical-trials__search'),
@@ -284,8 +284,8 @@ describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verificat
     ]);
 
     const report = tracker.verifyStructuredClaims(text);
-    assert.equal(report.claims[0].status, 'verified');
-    assert.equal(report.claims[1].status, 'marked');
+    assert.equal(report.claims[0].status, 'certified');
+    assert.equal(report.claims[1].status, 'inferred');
     assert.ok(
       report.claims[1].issues?.some(i => i.includes('No computation tool output'))
     );
@@ -351,7 +351,7 @@ describe('TaintKeyProvenanceTracker — epistemic stratification & DAG verificat
     const report = tracker.verifyStructuredClaims(legacyText);
     assert.equal(report.claims[0].id, 'C1');
     assert.equal(report.claims[0].kind, 'observed');
-    assert.equal(report.claims[0].status, 'verified');
+    assert.equal(report.claims[0].status, 'certified');
     assert.equal(stripProvenanceBlock(legacyText), 'Response text');
   });
 });

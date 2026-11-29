@@ -5,8 +5,19 @@ import type { ProvenanceReport, ClaimEvidence, ClaimStatus } from '../types';
  * conversations created before epistemic provenance fields existed.
  */
 export function resolveClaimStatus(claim: ClaimEvidence): ClaimStatus {
-  if (claim.status) return claim.status;
-  if (claim.keyValid && claim.excerptVerified) return 'verified';
+  const raw = claim.status as string | undefined;
+  if (raw === 'verified') return 'certified';
+  if (raw === 'marked') return 'inferred';
+  if (
+    raw === 'certified' ||
+    raw === 'inferred' ||
+    raw === 'unverified' ||
+    raw === 'premise-failed' ||
+    raw === 'rejected'
+  ) {
+    return raw;
+  }
+  if (claim.keyValid && claim.excerptVerified) return 'certified';
   if (claim.keyValid) return 'unverified';
   return 'rejected';
 }
@@ -78,9 +89,9 @@ export function renderCitationLinks(content: string, report: ProvenanceReport): 
 
 function statusClass(status: ClaimStatus): string {
   switch (status) {
-    case 'verified':
+    case 'certified':
       return 'text-emerald-600 dark:text-emerald-400';
-    case 'marked':
+    case 'inferred':
       return 'text-sky-600 dark:text-sky-400';
     case 'unverified':
       return 'text-amber-600 dark:text-amber-400';
