@@ -10,6 +10,7 @@ import {
   Sparkles,
   GitBranch,
   XCircle,
+  HelpCircle,
 } from 'lucide-react';
 import type {
   ProvenanceReport,
@@ -34,6 +35,21 @@ const KIND_STYLES: Record<ClaimKind, string> = {
     'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
 };
 
+const KIND_HELP: Record<ClaimKind, string> = {
+  observed: 'Read directly from a database or API tool result',
+  declared: 'Reported by a named source (paper, abstract, guideline)',
+  derived: 'Computed via Python/workflow tool or over premise claims',
+  marked: 'Explicit LLM inference, estimate, hypothesis, or recommendation',
+};
+
+const STATUS_HELP: Record<ClaimStatus, string> = {
+  certified: 'Real taint key, matched excerpt, and all premises certified',
+  inferred: 'Marked inference (or capped derivation) resting on grounded premises',
+  unverified: 'Valid taint key, but quoted excerpt was not found in tool output',
+  'premise-failed': 'Depends on a rejected, unverified, or failed upstream premise',
+  rejected: 'Invalid/missing key, missing premises, unknown ID, or premise cycle',
+};
+
 const STATUS_BORDER: Record<ClaimStatus, string> = {
   certified: 'border-emerald-300 dark:border-emerald-800',
   inferred: 'border-sky-300 dark:border-sky-800',
@@ -51,18 +67,64 @@ const STATUS_ID_COLOR: Record<ClaimStatus, string> = {
 };
 
 function StatusIcon({ status }: { status: ClaimStatus }) {
-  switch (status) {
-    case 'certified':
-      return <Check size={11} className="mt-0.5 flex-shrink-0 text-emerald-500" />;
-    case 'inferred':
-      return <Sparkles size={11} className="mt-0.5 flex-shrink-0 text-sky-500" />;
-    case 'unverified':
-      return <AlertTriangle size={11} className="mt-0.5 flex-shrink-0 text-amber-500" />;
-    case 'premise-failed':
-      return <XCircle size={11} className="mt-0.5 flex-shrink-0 text-red-500" />;
-    case 'rejected':
-      return <ShieldAlert size={11} className="mt-0.5 flex-shrink-0 text-red-500" />;
-  }
+  const icon = (() => {
+    switch (status) {
+      case 'certified':
+        return <Check size={11} className="text-emerald-500" />;
+      case 'inferred':
+        return <Sparkles size={11} className="text-sky-500" />;
+      case 'unverified':
+        return <AlertTriangle size={11} className="text-amber-500" />;
+      case 'premise-failed':
+        return <XCircle size={11} className="text-red-500" />;
+      case 'rejected':
+        return <ShieldAlert size={11} className="text-red-500" />;
+    }
+  })();
+
+  return <span className="mt-0.5 flex-shrink-0 inline-flex">{icon}</span>;
+}
+
+function ProvenanceLegend() {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-2 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/60 text-[10px]">
+      <div className="space-y-1">
+        <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-400">
+          Kind · where it came from
+        </div>
+        {(['observed', 'declared', 'derived', 'marked'] as ClaimKind[]).map(k => (
+          <div key={k} className="flex items-start gap-1.5">
+            <span
+              className={`text-[9px] font-medium px-1.5 py-0.5 rounded uppercase tracking-wide flex-shrink-0 ${KIND_STYLES[k]}`}
+            >
+              {k}
+            </span>
+            <span className="text-zinc-500 dark:text-zinc-400 leading-snug">
+              {KIND_HELP[k]}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="space-y-1">
+        <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-400">
+          Status · backend check
+        </div>
+        {(
+          ['certified', 'inferred', 'unverified', 'premise-failed', 'rejected'] as ClaimStatus[]
+        ).map(s => (
+          <div key={s} className="flex items-start gap-1.5">
+            <StatusIcon status={s} />
+            <span className={`font-medium flex-shrink-0 ${STATUS_ID_COLOR[s]}`}>
+              {s}
+            </span>
+            <span className="text-zinc-500 dark:text-zinc-400 leading-snug">
+              {STATUS_HELP[s]}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function ClaimRow({
@@ -303,6 +365,7 @@ function DependencyChainView({
 
 export default function ProvenancePanel({ report }: { report: ProvenanceReport }) {
   const [viewMode, setViewMode] = useState<'list' | 'graph'>('list');
+  const [showLegend, setShowLegend] = useState(false);
 
   const claimById = new Map<string, ClaimEvidence>();
   report.claims.forEach((c, i) => {
@@ -392,8 +455,8 @@ export default function ProvenancePanel({ report }: { report: ProvenanceReport }
       </summary>
 
       <div className="px-3 pb-2 space-y-2">
-        {/* Warrant ratio bar + view toggle */}
-        {(hasAnyKinds || hasPremiseEdges) && (
+        {/* Warrant ratio bar + view/legend toggles */}
+        {(hasAnyKinds || hasPremiseEdges || report.claims.length > 0) && (
           <div className="flex items-center justify-between gap-2 pt-1 border-t border-zinc-200/70 dark:border-zinc-700/70 flex-wrap">
             <div className="flex items-center gap-1 flex-wrap">
               {(['observed', 'declared', 'derived', 'marked'] as ClaimKind[]).map(k =>
@@ -407,18 +470,35 @@ export default function ProvenancePanel({ report }: { report: ProvenanceReport }
                 ) : null
               )}
             </div>
-            {hasPremiseEdges && (
+            <div className="flex items-center gap-1">
+              {hasPremiseEdges && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode(v => (v === 'list' ? 'graph' : 'list'))}
+                  className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-700/70 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300/70 dark:hover:bg-zinc-600/70 transition-colors"
+                >
+                  <GitBranch size={10} />
+                  {viewMode === 'list' ? 'Dependency chain' : 'Claim list'}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setViewMode(v => (v === 'list' ? 'graph' : 'list'))}
-                className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-700/70 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300/70 dark:hover:bg-zinc-600/70 transition-colors"
+                onClick={() => setShowLegend(v => !v)}
+                aria-expanded={showLegend}
+                className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded transition-colors ${
+                  showLegend
+                    ? 'bg-accent-100 text-accent-700 dark:bg-accent-900/40 dark:text-accent-300'
+                    : 'bg-zinc-200/70 dark:bg-zinc-700/70 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300/70 dark:hover:bg-zinc-600/70'
+                }`}
               >
-                <GitBranch size={10} />
-                {viewMode === 'list' ? 'Dependency chain' : 'Claim list'}
+                <HelpCircle size={10} />
+                Legend
               </button>
-            )}
+            </div>
           </div>
         )}
+
+        {showLegend && <ProvenanceLegend />}
 
         {viewMode === 'graph' && hasPremiseEdges ? (
           <DependencyChainView claims={report.claims} claimById={claimById} />
