@@ -169,7 +169,7 @@ export interface LLMProvider {
   stream(
     messages: ChatMessage[],
     tools?: ToolDefinition[],
-    options?: { model?: string; temperature?: number; maxTokens?: number }
+    options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
   ): AsyncIterable<StreamEvent>;
 }
 

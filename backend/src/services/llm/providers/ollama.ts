@@ -1,4 +1,5 @@
-import { Ollama } from 'ollama';
+import { Ollama, type Message as OllamaMessage } from 'ollama';
+import { v4 as uuidv4 } from 'uuid';
 import type { LLMProvider, StreamEvent, ChatMessage, ToolDefinition } from '../types.js';
 
 export class OllamaProvider implements LLMProvider {
@@ -11,28 +12,56 @@ export class OllamaProvider implements LLMProvider {
   async *stream(
     messages: ChatMessage[],
     tools?: ToolDefinition[],
-    options?: { model?: string; temperature?: number; maxTokens?: number }
+    options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
   ): AsyncIterable<StreamEvent> {
     const client = new Ollama({ host: this.host });
     const model = options?.model || 'llama3.2';
 
-    // Convert messages to Ollama format
-    const ollamaMessages = messages.map(msg => ({
-      role: msg.role as 'system' | 'user' | 'assistant' | 'tool',
-      content: msg.content,
-    }));
+    // Convert messages to Ollama format, preserving tool_calls and tool_name so
+    // the model remembers which tools it called across iterations.
+    const toolNames = new Map<string, string>();
+    const ollamaMessages: OllamaMessage[] = messages.map(msg => {
+      if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
+        for (const tc of msg.toolCalls) {
+          toolNames.set(tc.id, tc.name);
+        }
+        return {
+          role: 'assistant',
+          content: msg.content,
+          tool_calls: msg.toolCalls.map(tc => ({
+            function: {
+              name: tc.name,
+              arguments: tc.arguments,
+            },
+          })),
+        };
+      }
+      if (msg.role === 'tool') {
+        const toolName = msg.toolCallId ? toolNames.get(msg.toolCallId) : undefined;
+        return {
+          role: 'tool',
+          content: msg.content,
+          ...(toolName ? { tool_name: toolName } : {}),
+        };
+      }
+      return {
+        role: msg.role as 'system' | 'user' | 'assistant' | 'tool',
+        content: msg.content,
+      };
+    });
 
-    // Convert tools to Ollama format (if provided)
-    const ollamaTools = tools?.length
-      ? tools.map(t => ({
-          type: 'function' as const,
-          function: {
-            name: t.name,
-            description: t.description,
-            parameters: t.inputSchema,
-          },
-        }))
-      : undefined;
+    // Convert tools to Ollama format (omit when toolChoice is 'none')
+    const ollamaTools =
+      tools?.length && options?.toolChoice !== 'none'
+        ? tools.map(t => ({
+            type: 'function' as const,
+            function: {
+              name: t.name,
+              description: t.description,
+              parameters: t.inputSchema,
+            },
+          }))
+        : undefined;
 
     try {
       const response = await client.chat({
@@ -56,7 +85,7 @@ export class OllamaProvider implements LLMProvider {
             yield {
               type: 'tool_call',
               toolCall: {
-                id: `ollama_${Date.now()}`,
+                id: `ollama_${uuidv4()}`,
                 name: tc.function?.name || '',
                 arguments: (tc.function?.arguments || {}) as Record<string, unknown>,
               },

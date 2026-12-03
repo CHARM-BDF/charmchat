@@ -78,6 +78,46 @@ export const useChatStore = create<ChatState>()((set, getState) => ({
     // Send prior messages as history (backend appends the new user message)
     const history = currentMessages.slice(0, -1);
 
+    let accumulated = '';
+    const toolCalls: ToolCallDisplay[] = [];
+    const newArtifacts: Artifact[] = [];
+    const traceEntries: ToolTraceEntry[] = [];
+    let provenanceReport: ProvenanceReport | undefined;
+
+    const commitPartial = async (errMsg: string | null) => {
+      const hasProgress =
+        accumulated.length > 0 || toolCalls.length > 0 || newArtifacts.length > 0;
+      if (hasProgress) {
+        const assistantMessage: Message = {
+          id: generateId(),
+          role: 'assistant',
+          content: accumulated,
+          artifactIds: newArtifacts.map((a) => a.id),
+          toolCalls: toolCalls.length > 0 ? [...toolCalls] : undefined,
+          timestamp: new Date().toISOString(),
+          provenanceReport,
+        };
+        set({
+          messages: [...getState().messages, assistantMessage],
+          toolTrace: [...getState().toolTrace, ...traceEntries],
+          error: errMsg,
+          isStreaming: false,
+          streamingContent: '',
+          pendingToolCalls: [],
+          abortController: null,
+        });
+        await getState().saveConversation();
+      } else {
+        set({
+          error: errMsg,
+          isStreaming: false,
+          streamingContent: '',
+          pendingToolCalls: [],
+          abortController: null,
+        });
+      }
+    };
+
     try {
       const response = (await post(
         '/chat',
@@ -92,12 +132,6 @@ export const useChatStore = create<ChatState>()((set, getState) => ({
         },
         { signal: abortController.signal, raw: true }
       )) as unknown as Response;
-
-      let accumulated = '';
-      const toolCalls: ToolCallDisplay[] = [];
-      const newArtifacts: Artifact[] = [];
-      const traceEntries: ToolTraceEntry[] = [];
-      let provenanceReport: ProvenanceReport | undefined;
 
       for await (const event of parseSSE(response)) {
         if (abortController.signal.aborted) break;
@@ -117,7 +151,7 @@ export const useChatStore = create<ChatState>()((set, getState) => ({
           }
           case 'tool_result': {
             const tr = event.data as { name: string; result: unknown };
-            const existing = toolCalls.find((t) => t.name === tr.name && !t.result);
+            const existing = toolCalls.find((t) => t.name === tr.name && t.result === undefined);
             if (existing) {
               existing.result = tr.result;
               set({ pendingToolCalls: [...toolCalls] });
@@ -168,7 +202,7 @@ export const useChatStore = create<ChatState>()((set, getState) => ({
           case 'error': {
             const errData = event.data as { error?: string; message?: string };
             const errMsg = errData.error || errData.message || 'An error occurred';
-            set({ error: errMsg, isStreaming: false, abortController: null });
+            await commitPartial(errMsg);
             break;
           }
         }
@@ -176,47 +210,14 @@ export const useChatStore = create<ChatState>()((set, getState) => ({
 
       // If stream ended without a 'done' event, finalize
       if (getState().isStreaming) {
-        const assistantMessage: Message = {
-          id: generateId(),
-          role: 'assistant',
-          content: accumulated,
-          artifactIds: newArtifacts.map((a) => a.id),
-          toolCalls: toolCalls.length > 0 ? [...toolCalls] : undefined,
-          timestamp: new Date().toISOString(),
-        };
-        set({
-          messages: [...getState().messages, assistantMessage],
-          isStreaming: false,
-          streamingContent: '',
-          pendingToolCalls: [],
-          abortController: null,
-        });
-        await getState().saveConversation();
+        await commitPartial(null);
       }
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
-        // User cancelled — finalize with whatever we have
-        const accumulated = getState().streamingContent;
-        if (accumulated) {
-          const assistantMessage: Message = {
-            id: generateId(),
-            role: 'assistant',
-            content: accumulated,
-            timestamp: new Date().toISOString(),
-          };
-          set({
-            messages: [...getState().messages, assistantMessage],
-          });
-        }
-        set({ isStreaming: false, streamingContent: '', pendingToolCalls: [], abortController: null });
+        // User cancelled — preserve any partial content or tool calls
+        await commitPartial(null);
       } else {
-        set({
-          error: (err as Error).message,
-          isStreaming: false,
-          streamingContent: '',
-          pendingToolCalls: [],
-          abortController: null,
-        });
+        await commitPartial((err as Error).message);
       }
     }
   },

@@ -19,6 +19,14 @@ function isEmptyResult(result: string): boolean {
   if (trimmed === '') return true;
   if (trimmed === '{}' || trimmed === '[]' || trimmed === 'null' || trimmed === 'undefined') return true;
   if (trimmed === '{"content":[]}' || trimmed === '{"results":[]}') return true;
+  if (
+    trimmed.length < 200 &&
+    /^no\s+(?:results|studies|matches|data|records|entries|interactions|papers|trials|variants|genes|drugs)\s+(?:were\s+)?(?:found|returned)\b/i.test(
+      trimmed
+    )
+  ) {
+    return true;
+  }
   return false;
 }
 
