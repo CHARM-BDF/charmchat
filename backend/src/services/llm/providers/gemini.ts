@@ -1,4 +1,4 @@
-import { GoogleGenAI, type Content, type Part, type Tool, type FunctionDeclaration } from '@google/genai';
+import { GoogleGenAI, FunctionCallingConfigMode, type Content, type Part, type Tool, type FunctionDeclaration } from '@google/genai';
 import { v4 as uuidv4 } from 'uuid';
 import type { LLMProvider, StreamEvent, ChatMessage, ToolDefinition } from '../types.js';
 
@@ -12,7 +12,7 @@ export class GeminiProvider implements LLMProvider {
   async *stream(
     messages: ChatMessage[],
     tools?: ToolDefinition[],
-    options?: { model?: string; temperature?: number; maxTokens?: number }
+    options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
   ): AsyncIterable<StreamEvent> {
     const client = new GoogleGenAI({ apiKey: this.apiKey });
     yield* streamGenAI(client, messages, tools, options);
@@ -24,7 +24,7 @@ export async function* streamGenAI(
   client: GoogleGenAI,
   messages: ChatMessage[],
   tools?: ToolDefinition[],
-  options?: { model?: string; temperature?: number; maxTokens?: number }
+  options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
 ): AsyncIterable<StreamEvent> {
   const model = options?.model || 'gemini-2.5-flash';
 
@@ -103,6 +103,9 @@ export async function* streamGenAI(
         ...(options?.temperature !== undefined ? { temperature: options.temperature } : {}),
         ...(options?.maxTokens ? { maxOutputTokens: options.maxTokens } : {}),
         ...(geminiTools ? { tools: geminiTools } : {}),
+        ...(geminiTools && options?.toolChoice === 'none'
+          ? { toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.NONE } } }
+          : {}),
       },
     });
 

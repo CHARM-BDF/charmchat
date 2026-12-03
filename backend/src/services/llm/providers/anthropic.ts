@@ -21,7 +21,7 @@ export class AnthropicProvider implements LLMProvider {
   async *stream(
     messages: ChatMessage[],
     tools?: ToolDefinition[],
-    options?: { model?: string; temperature?: number; maxTokens?: number }
+    options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
   ): AsyncIterable<StreamEvent> {
     yield* streamClaude(this.client, messages, tools, options);
   }
@@ -32,7 +32,7 @@ export async function* streamClaude(
   client: Client,
   messages: ChatMessage[],
   tools?: ToolDefinition[],
-  options?: { model?: string; temperature?: number; maxTokens?: number }
+  options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
 ): AsyncIterable<StreamEvent> {
   const model = options?.model || 'claude-sonnet-5-5';
 
@@ -102,6 +102,9 @@ export async function* streamClaude(
   }
   if (anthropicTools && anthropicTools.length > 0) {
     streamParams.tools = anthropicTools;
+    if (options?.toolChoice === 'none') {
+      streamParams.tool_choice = { type: 'none' };
+    }
   }
   if (options?.temperature !== undefined) {
     streamParams.temperature = options.temperature;

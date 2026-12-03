@@ -31,17 +31,22 @@ function convertHistoryToMessages(history: Message[]): ChatMessage[] {
           toolCalls,
         });
 
-        // Add tool results — match by position, not name
+        // Add tool results — match by position, not name.
+        // Always emit a result for every tool call so partially-completed turns
+        // (e.g. after an error or cancel) still satisfy strict provider schemas.
         for (let i = 0; i < msg.toolCalls.length; i++) {
           const tc = msg.toolCalls[i];
-          if (tc.result !== undefined) {
-            const resultStr = typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result);
-            messages.push({
-              role: 'tool',
-              content: resultStr,
-              toolCallId: toolCalls[i].id,
-            });
-          }
+          const resultStr =
+            tc.result === undefined
+              ? '[Tool call interrupted before returning a result]'
+              : typeof tc.result === 'string'
+                ? tc.result
+                : JSON.stringify(tc.result);
+          messages.push({
+            role: 'tool',
+            content: resultStr,
+            toolCallId: toolCalls[i].id,
+          });
         }
       } else {
         messages.push({ role: 'assistant', content: msg.content });

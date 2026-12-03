@@ -19,7 +19,7 @@ export class VertexProvider implements LLMProvider {
   async *stream(
     messages: ChatMessage[],
     tools?: ToolDefinition[],
-    options?: { model?: string; temperature?: number; maxTokens?: number }
+    options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
   ): AsyncIterable<StreamEvent> {
     const model = options?.model || 'gemini-3.8-flash';
 
@@ -38,7 +38,7 @@ export class VertexProvider implements LLMProvider {
   private async *streamOpenAI(
     messages: ChatMessage[],
     tools?: ToolDefinition[],
-    options?: { model?: string; temperature?: number; maxTokens?: number }
+    options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
   ): AsyncIterable<StreamEvent> {
     let token: string | null | undefined;
     try {

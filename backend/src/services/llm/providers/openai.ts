@@ -14,7 +14,7 @@ export class OpenAIProvider implements LLMProvider {
   async *stream(
     messages: ChatMessage[],
     tools?: ToolDefinition[],
-    options?: { model?: string; temperature?: number; maxTokens?: number }
+    options?: { model?: string; temperature?: number; maxTokens?: number; toolChoice?: 'auto' | 'none' }
   ): AsyncIterable<StreamEvent> {
     const client = new OpenAI({ apiKey: this.apiKey, ...(this.baseURL ? { baseURL: this.baseURL } : {}) });
     const model = options?.model || 'gpt-5.4-mini';
@@ -69,6 +69,7 @@ export class OpenAIProvider implements LLMProvider {
         messages: openaiMessages,
         stream: true,
         ...(openaiTools ? { tools: openaiTools } : {}),
+        ...(openaiTools && options?.toolChoice === 'none' ? { tool_choice: 'none' as const } : {}),
         ...(options?.temperature !== undefined ? { temperature: options.temperature } : {}),
         ...(options?.maxTokens ? { max_tokens: options.maxTokens } : {}),
       });
