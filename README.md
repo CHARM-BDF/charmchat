@@ -33,9 +33,12 @@ cp settings.example.json data/config/settings.json
 
 ## Setting Up MCP Servers
 
-The example config includes all MCP servers in the repo. After copying it (step 3 above), they'll be available once built.
+The shared MCP servers live in the `mcp-servers/` git submodule ([`charm-mcp-servers`](../charm-mcp-servers)), and the CharmChat-specific workflow server lives in `workflow-mcp/`. Initialize the submodule and build all Node MCP servers:
 
 ```bash
+# Initialize the shared MCP servers submodule (if not cloned with --recursive)
+git submodule update --init
+
 # Install and build all Node MCP servers
 npm run install:mcps
 ```

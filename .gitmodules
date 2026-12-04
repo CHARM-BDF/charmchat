@@ -1,0 +1,3 @@
+[submodule "mcp-servers"]
+	path = mcp-servers
+	url = ../charm-mcp-servers.git
