@@ -14,7 +14,7 @@
     },
     "workflow": {
       "command": "node",
-      "args": ["../mcp-servers/workflow-mcp/dist/index.js"],
+      "args": ["../workflow-mcp/dist/index.js"],
       "env": { "BACKEND_URL": "http://localhost:3001" }
     },
     "pubmed": {
